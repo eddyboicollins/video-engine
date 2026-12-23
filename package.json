@@ -1,0 +1,23 @@
+{
+  "name": "vidmaker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency video production pipeline: multi-source visuals (YouTube, Google Images, optional stock, own files), snipsound TTS, captions, declarative ffmpeg render",
+  "bin": { "vidmaker": "tools/vidmaker.js" },
+  "scripts": {
+    "help": "node tools/vidmaker.js help",
+    "check": "node tools/vidmaker.js check",
+    "init": "node tools/vidmaker.js init",
+    "ingest": "node tools/vidmaker.js ingest",
+    "pexels:search": "node tools/vidmaker.js pexels search",
+    "pexels:get": "node tools/vidmaker.js pexels get",
+    "tts:voices": "node tools/vidmaker.js tts voices",
+    "tts:speak": "node tools/vidmaker.js tts speak",
+    "voiceover": "node tools/vidmaker.js voiceover",
+    "scenes": "node tools/vidmaker.js scenes",
+    "captions:make": "node tools/vidmaker.js captions make",
+    "captions:render": "node tools/vidmaker.js captions render",
+    "render": "node tools/vidmaker.js render",
+    "shot": "node tools/vidmaker.js shot"
+  }
+}

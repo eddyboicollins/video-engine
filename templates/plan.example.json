@@ -1,0 +1,15 @@
+{
+  "_readme": "Paths are relative to this plan.json's folder (assets/). Render with: npm run render -- projects/<slug>/assets/plan.json. Segments accept video clips AND still images (png/jpg/jpeg/webp/bmp/tif); images need an explicit duration and support an optional slow zoom (0..1 = Ken Burns zoom fraction over the segment, 0 = static).",
+  "out": "final.mp4",
+  "ratio": "9:16",
+  "fps": 30,
+  "crf": 20,
+  "preset": "medium",
+  "audio": "voiceover_full.mp3",
+  "segments": [
+    { "clip": "media/clip_1.mp4", "start": 0, "duration": 4.0 },
+    { "clip": "media/clip_2.mp4", "start": 1.5, "duration": 5.0, "fit": "contain" },
+    { "clip": "media/photo_1.jpg", "duration": 3.5, "zoom": 0.08 }
+  ],
+  "captions": { "json": "captions.json", "dir": "caps" }
+}

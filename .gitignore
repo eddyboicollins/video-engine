@@ -1,0 +1,13 @@
+# heavy / machine-local
+tools/tts/.cache/
+node_modules/
+
+# per-video work (media, audio, renders) stays local
+projects/*
+!projects/.gitkeep
+
+# scratch
+*.log
+*_frames/
+.DS_Store
+Thumbs.db
