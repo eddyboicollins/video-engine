@@ -42,7 +42,7 @@ Photos animate with a supersampled, eased Ken Burns move (`motion`: in/out/left/
 
 ```
 AGENTS.md                 agent playbook (loaded automatically by opencode)
-.opencode/skills/         vidmaker-shots, vidmaker-sourcing, vidmaker-troubleshoot
+.opencode/skills/         vidmaker-shots, vidmaker-sourcing, vidmaker-playphrase, vidmaker-troubleshoot
 .opencode/commands/       /video, /status, /reshoot, /finish
 tools/vidmaker.js         CLI behind every npm script
 tools/project/            init, status, tts batch, shot list, captions, finish, peek
@@ -50,5 +50,5 @@ tools/yt/ tools/img/      YouTube windows + transcript search, web image downloa
 tools/browser/            ready-made browser.evaluate snippets (Google Images)
 tools/render/assemble.js  plan.json -> ffmpeg (fit, letterbox, stills, captions, audio)
 tools/tts/                headless snipsound TTS + voiceover stitcher (.cache/ is local-only)
-projects/<slug>/          per-video work (git-ignored)
+projects/<slug>/          per-video work (git-ignored); scripts/ = the agent's own code for that video
 ```

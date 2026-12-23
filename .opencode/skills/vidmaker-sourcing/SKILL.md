@@ -31,9 +31,11 @@ npm run peek -- projects\<slug>\assets\media\yt_leak_news.mp4 --from 2 --to 10 -
 
 ## B. Google Images in the side browser (logos, products, maps, screenshots, headlines)
 
-The browser skill must already be loaded. Call the browser tools **one by one** (never inside a
-script program). For `browser.evaluate`, `read` the snippet file and pass its full text as `script`,
-unchanged (only `gimg_open.js` has one number to edit).
+Load the browser skill first if it isn't loaded. Calling the browser tools one by one is the most
+reliable way. For `browser.evaluate`, `read` the snippet file and pass its full text as `script`
+(only `gimg_open.js` has one number to edit). Need different page logic? Write your own snippet as
+a file in `projects\<slug>\scripts\` and pass its text the same way — don't nest code inside
+template strings in a script program (that breaks the brackets).
 
 1. `browser.tabs.open` url `https://www.google.com/search?udm=2&q=discord+server+member+count` (focus false) → tabID
 2. `browser.wait` tabID, timeout 15000
@@ -76,7 +78,17 @@ npm run scenes -- projects\<slug>\assets\media\<clip>.mp4
 
 Use their files first for every shot; only add web footage if they asked.
 
-## E. AI-generated visuals (`source: ai` / `mixed`)
+## E. Movie/TV scenes saying a phrase
+
+Load the `vidmaker-playphrase` skill.
+
+## F. Anything else
+
+Other sites, APIs, screen captures, generated charts or title cards: write a script in
+`projects\<slug>\scripts\`, save the result into `assets\media\`, and put the URL or `"script: <file>"`
+in the shot's `source`.
+
+## G. AI-generated visuals (`source: ai` / `mixed`)
 
 Generate with whatever image/video tool is available, save into `assets\media\` (png/jpg/mp4), set
 `source` to `"AI: <tool> — <prompt>"`. Treat like any other still/clip.

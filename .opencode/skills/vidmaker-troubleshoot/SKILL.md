@@ -21,8 +21,8 @@ const r = await browser.evaluate({ tabID: t, script: `
 ```
 
 Nested template strings and quotes inside quotes cause the same thing.
-Fix: don't use a script program for browser work. Call `browser.evaluate` directly as a tool call,
-with `script` = the text of a snippet from `tools\browser\` (read the file, pass it unchanged).
+Fix: call `browser.evaluate` directly as a tool call, with `script` = the text of a snippet file
+(from `tools\browser\`, or your own in `projects\<slug>\scripts\`) — read the file, pass it as is.
 
 **`evaluate` returns `{}` / undefined** — the snippet must end with `return ...` (they all do); you
 probably passed only part of the file.
@@ -61,9 +61,15 @@ the side panel once). Never solve CAPTCHAs.
 - `STOP: ... no usable footage` / `never looked at` → fix those shots (shots:check lists them).
 - `clip not found` → the `clip` path is relative to `assets\` (e.g. `media/yt_x.mp4`).
 - `RENDERED WITH ISSUES: duration` → re-run finish once; if it persists, report the numbers.
-- Never hand-write ffmpeg graphs to work around a render error — fix shotlist.json/project.json.
 
-## PowerShell + ffmpeg (only if you run ffmpeg directly)
+## PlayPhrase
+
+See the `vidmaker-playphrase` skill ("When it breaks").
+- Most render errors come from shotlist.json/project.json — fix the input first. If the standard
+  render truly can't do what the video needs, build that part with your own ffmpeg script in
+  `projects\<slug>\scripts\` (see the PowerShell + ffmpeg notes below) and verify with ffprobe.
+
+## PowerShell + ffmpeg (when you run ffmpeg yourself)
 
 1. Don't use `$ErrorActionPreference = "Stop"` around ffmpeg (it writes its banner to stderr).
 2. `-vsync` is gone: use `-fps_mode cfr|vfr`.

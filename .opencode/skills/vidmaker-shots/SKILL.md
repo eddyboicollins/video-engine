@@ -98,6 +98,7 @@ Optional field `alt`: list one or two runner-up candidates (`"media/yt_x.mp4 @ 1
 
 - Never set `start` without having looked at that part of the clip (sheet, peek or strip).
 - Never fill `seen` before reading the strip, never copy `need` into `seen`.
-- Never edit plan.json by hand — finish generates it from shotlist.json.
+- Don't hand-edit plan.json — finish regenerates it from shotlist.json. For something the standard
+  render can't do, build it with your own script in `projects\<slug>\scripts\`.
 - Never download whole long videos when a window will do (`--from/--to`).
 - Never reuse one clip window for two different lines.
