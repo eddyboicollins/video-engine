@@ -7,7 +7,7 @@ param(
     [int]$PadX = 34, [int]$PadY = 24,
     [string]$TextColor = "255,255,255",                     # ARGB-ish "R,G,B"
     [string]$BoxColor = "10,10,12",
-    [string]$AccentColor = "138,0"                          # orange tab
+    [string]$AccentColor = "255,138,0"                      # orange tab (was "138,0" = 2 parts -> rendered dark red)
 )
 # Renders each caption as a transparent PNG: rounded dark box + accent tab on top + centered text.
 # Style: short-form "social media caption" look. Overlay these with ffmpeg overlay + enable.

@@ -54,7 +54,10 @@ function cmdCheck() {
   rows.push(['browser (TTS)', !!browser, browser || 'NOT FOUND (Edge/Chrome needed for headless TTS)']);
   if (!browser) ok = false;
 
+  const yt = spawnSync('yt-dlp', ['--version'], { encoding: 'utf8' });
+  const ytOk = !yt.error && yt.status === 0;
   for (const [name, good, ver] of rows) console.log(`${good ? 'OK  ' : 'MISS'}  ${name.padEnd(22)} ${ver}`);
+  console.log(`${ytOk ? 'OK  ' : 'opt '}  ${'yt-dlp (YouTube)'.padEnd(22)} ${ytOk ? firstLine(yt.stdout) : 'not installed — needed for yt:search/scan/get: winget install yt-dlp.yt-dlp --accept-package-agreements --accept-source-agreements (run in background)'}`);
   if (!ok) {
     console.log('\nMissing pieces — install hints:');
     console.log('  Node.js >= 22 : winget install OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements');
@@ -65,23 +68,8 @@ function cmdCheck() {
   console.log('\nAll prerequisites present.');
 }
 
-// ---------------------------------------------------------------------------
-// init <slug>
-// ---------------------------------------------------------------------------
-function cmdInit(slug) {
-  if (!slug) fail('usage: vidmaker init <project-slug>');
-  const dir = path.join(ROOT, 'projects', slug, 'assets');
-  for (const sub of ['media', 'audio', 'caps']) fs.mkdirSync(path.join(dir, sub), { recursive: true });
-  const plan = path.join(dir, 'plan.json');
-  if (!fs.existsSync(plan)) {
-    fs.copyFileSync(path.join(ROOT, 'templates', 'plan.example.json'), plan);
-  }
-  console.log('project ready: ' + path.join(ROOT, 'projects', slug));
-  console.log('  assets/plan.json   <- edit: ratio, segments (clip/start/duration/fit), audio, captions');
-  console.log('  assets/media/      <- your own footage/photos (npm run ingest), downloaded clips, and stills');
-  console.log('  assets/audio/      <- tts:speak segN.mp3 files');
-  console.log('  assets/caps/       <- captions:render output');
-}
+// init / status / tts batch / shots / captions auto / finish / peek live in project/project.js
+const project = () => require('./project/project.js');
 
 // ---------------------------------------------------------------------------
 // ingest <slug> <file-or-folder> [<more>...]
@@ -176,6 +164,7 @@ function cmdPexels(rest) {
 // tts (passthrough to snipsound-tts.js)
 // ---------------------------------------------------------------------------
 function cmdTts(rest) {
+  if (rest[0] === 'batch' && rest[1] && !/\.json$/i.test(rest[1])) return project().cmdTtsBatch(rest.slice(1));
   run(process.execPath, [path.join(TOOLS, 'tts', 'snipsound-tts.js'), ...rest]);
 }
 
@@ -216,6 +205,7 @@ function cmdScenes(a) {
 function cmdCaptions(rest) {
   const sub = rest[0];
   const a = rest.slice(1);
+  if (sub === 'auto') return project().cmdCaptionsAuto(a);
   if (sub === 'make') {
     if (a.length < 2) fail('usage: vidmaker captions make <segments.json> <captions.json>');
     run(process.execPath, [path.join(TOOLS, 'captions', 'make_captions.js'), path.resolve(a[0]), path.resolve(a[1])]);
@@ -312,22 +302,37 @@ function cmdShot(a) {
 function printHelp() {
   console.log(`vidmaker — one command surface for the video pipeline (run from the vidmaker root)
 
-  npm run check                                   verify node / ffmpeg / ffprobe / browser
-  npm run init -- <slug>                          scaffold projects/<slug>/assets/{media,audio,caps} + plan.json
-  npm run ingest -- <slug> <path> [<path>...]     copy your own videos/photos into assets/media (originals untouched)
-  npm run pexels:search -- -q "QUERY" [--limit 12] [--out f.jsonl]   (optional stock source)
-  npm run pexels:get -- ID [ID...] --dir DIR      download stock clips (optional; max height 1920 by default)
-  npm run tts:voices                              list snipsound voices
-  npm run tts:speak -- "TEXT" --voice af_sarah --format mp3-192 -o out.mp3
-  npm run voiceover -- --dir AUDIO_DIR [--gap 0.7]   segN.mp3 -> ONE voiceover_full.mp3 + voiceover_timeline.json
-  npm run scenes -- VIDEO.mp4 [--out sheet.png] [--small] [--tiles 16]
-  npm run captions:make -- segments.json captions.json
-  npm run captions:render -- captions.json capsDir [--font-size 64] [--accent-color "R,G,B"]
+PROJECT FLOW (use these — they read project.json, script.txt and the timeline for you)
+  npm run status -- <slug>                        what is done + the exact NEXT command
+  npm run init -- <slug> --topic "..." --ratio 9:16 --voice af_sarah --accent "R,G,B" --source internet --length 60s
+  npm run tts:batch -- <slug> [--only 3,5] [--voice id]   script.txt -> segN.wav -> voiceover_full.mp3 + timeline
+  npm run shots:init -- <slug>                    shotlist.json: one shot per script line, windows filled in
+  npm run shots:check -- <slug> [--only 3,4b]     validate shots + proof strip per shot + review/storyboard.html
+  npm run finish -- <slug> [--draft]              check -> plan -> captions -> render -> verify -> VIDEO READY
+
+SOURCING
+  npm run yt:search -- "query" [--n 8]            YouTube candidates (duration, views, channel, url)
+  npm run yt:scan -- <url> --find "a|b" [--slug s]  chapters, most-replayed peaks, transcript keyword timestamps
+  npm run yt:get -- <url> --slug s --name label --from 41 --to 55   download ONLY that window (+ sheet)
+  npm run img:get -- "<image url>" --slug s --name label [--page "<page url>"]   web/Google image download
+  npm run peek -- <clip> --from 40 --to 48 [--frames 6] [--ratio 9:16]   labeled strip of one window
+  npm run scenes -- VIDEO.mp4 [--out sheet.png] [--small] [--tiles 16]   whole-clip contact sheet
+  npm run ingest -- <slug> <path> [<path>...]     copy the user's own videos/photos into assets/media
+  npm run pexels:search -- -q "QUERY" [--limit 12] [--out f.jsonl]   (optional stock)
+  npm run pexels:get -- ID [ID...] --dir DIR      (optional stock)
+
+LOW-LEVEL (the flow commands call these for you)
+  npm run check                                   verify node / ffmpeg / ffprobe / browser / yt-dlp
+  npm run tts:voices | tts:speak -- "TEXT" --voice af_sarah --format mp3-192 -o out.mp3
+  npm run voiceover -- --dir AUDIO_DIR [--gap 0.7]
+  npm run shots:plan -- <slug>                    shotlist.json -> plan.json
+  npm run captions:auto -- <slug>                 script + timeline -> captions PNGs
+  npm run captions:make | captions:render         manual caption steps
   npm run render -- plan.json [--out file] [--crf 20] [--preset medium]
   npm run shot -- video --times 1,6,12 --dir reviewDir   (or --at 12.6 -o shot.png)
 
-Visual sources: YouTube clips (yt-dlp), Google Images / web photos, Pexels (optional stock),
-AI-generated media, or your own files — whichever the user chose at intake. No source is the default.
+Visual sources: YouTube (yt-dlp), Google Images / web photos (browser + img:get), optional stock,
+AI-generated media, or the user's own files — whichever the user chose at intake.
 Direct form: node tools/vidmaker.js <command> [args]`);
 }
 
@@ -337,7 +342,28 @@ const cmd = argv[0];
 const rest = argv.slice(1);
 switch (cmd) {
   case 'check': cmdCheck(); break;
-  case 'init': cmdInit(rest[0]); break;
+  case 'init': project().cmdInit(rest); break;
+  case 'status': project().cmdStatus(rest); break;
+  case 'shots': {
+    const sub = { init: 'cmdShotsInit', check: 'cmdShotsCheck', plan: 'cmdShotsPlan' }[rest[0]];
+    if (!sub) fail('usage: vidmaker shots init|check|plan <slug>');
+    project()[sub](rest.slice(1));
+    break;
+  }
+  case 'finish': project().cmdFinish(rest); break;
+  case 'peek': project().cmdPeek(rest); break;
+  case 'yt': {
+    const yt = require('./yt/yt.js');
+    const sub = { search: 'cmdSearch', scan: 'cmdScan', get: 'cmdGet' }[rest[0]];
+    if (!sub) fail('usage: vidmaker yt search|scan|get ...');
+    yt[sub](rest.slice(1));
+    break;
+  }
+  case 'img': {
+    if (rest[0] !== 'get') fail('usage: vidmaker img get "<image url>" --slug <project> --name <label>');
+    require('./img/grab.js').cmdGet(rest.slice(1)).catch((e) => fail('img:get failed: ' + e.message));
+    break;
+  }
   case 'ingest': cmdIngest(rest); break;
   case 'pexels': cmdPexels(rest); break;
   case 'tts': cmdTts(rest); break;

@@ -4,8 +4,9 @@
  *
  * You never hand-write a filter graph. This module:
  *   - accepts video clips AND still images (png/jpg/jpeg/webp/bmp/tif) as segment clips.
- *     Images need an explicit "duration" (they have none) and support an optional
- *     slow "zoom" (Ken Burns, 0..1 = total zoom fraction over the segment; 0 = static).
+ *     Images need an explicit "duration" (they have none) and are animated by default with a
+ *     smooth, eased, supersampled Ken Burns move: "zoom" (default 0.08, 0 = static),
+ *     "motion" (auto|in|out|left|right|up|down|sweep|none), "focus" ([x,y] 0..1).
  *   - trims each clip segment (start/duration)
  *   - normalizes every branch (fps, SAR, pixel format, exact WxH) so mixed sources never break concat
  *   - "cover":    scale+crop to fill the frame (portrait clips in 9:16)
@@ -33,8 +34,119 @@ const RATIOS = {
 // Still-image extensions accepted as segment clips (converted to video internally).
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff']);
 
+// Still-image animation ("Ken Burns").
+//   zoom   : how far the camera travels (0.08 = 8% push). Default for stills: 0.08. 0 = static.
+//   motion : in | out | left | right | up | down | sweep | none | auto
+//            auto  = alternate in/out across consecutive stills (deterministic)
+//            sweep = glide across a panorama/tall image edge to edge (cover only; falls back to "in")
+//   focus  : [x, y] 0..1 — the point the camera pushes toward / holds on (default [0.5, 0.5]).
+// Smoothness: the still is supersampled (SUPERSAMPLE x the output box) before zoompan, so
+// zoompan's integer-pixel crop steps become sub-pixel in the output -> no jitter/wobble.
+// Motion is eased (cosine in-out): starts and ends gently instead of a linear crawl.
+const DEFAULT_STILL_ZOOM = 0.08;
+const MOTIONS = new Set(['auto', 'in', 'out', 'left', 'right', 'up', 'down', 'sweep', 'none']);
+const SUPERSAMPLE = 3;
+const MAX_SWEEP_PIXELS = 16000; // cap the long side of a supersampled sweep source
+
+const even = (v) => Math.max(2, Math.round(v / 2) * 2);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
 function isImage(file) {
   return IMAGE_EXTS.has(path.extname(file).toLowerCase());
+}
+
+/**
+ * Filter chain for one still image -> exactly round(dur*fps) frames of W x H video in [v<i>].
+ * The input is a single decoded frame; every output frame is generated here.
+ */
+function imageBranch(parts, s, i, W, H, fps) {
+  const N = Math.max(1, Math.round(s.dur * fps));
+  const N1 = Math.max(1, N - 1);
+  const iw = s.imgW, ih = s.imgH;
+  const [fx, fy] = s.focus;
+  const contain = s.fit === 'contain';
+
+  // the box the moving picture fills: whole frame (cover) or the centered letterbox (contain)
+  let boxW = W, boxH = H;
+  if (contain) {
+    const k = Math.min(W / iw, H / ih);
+    boxW = Math.min(W, even(iw * k));
+    boxH = Math.min(H, even(ih * k));
+  }
+
+  const head = `[${i}:v]trim=end_frame=1,setpts=PTS-STARTPTS,setsar=1`;
+  if (contain) parts.push(`${head},split=2[ia${i}][ib${i}]`);
+  const fgHead = contain ? `[ia${i}]` : `${head},`;
+
+  // cover: crop the still to the box aspect around the focus point (no distortion in zoompan)
+  let cropStr = '';
+  if (!contain) {
+    const bar = boxW / boxH;
+    let cw = iw, ch = ih;
+    if (iw / ih > bar) cw = Math.floor(ih * bar); else ch = Math.floor(iw / bar);
+    cw = clamp(cw, 2, iw); ch = clamp(ch, 2, ih);
+    const cx = Math.round(clamp(fx * iw - cw / 2, 0, iw - cw));
+    const cy = Math.round(clamp(fy * ih - ch / 2, 0, ih - ch));
+    if (cw !== iw || ch !== ih) cropStr = `crop=${cw}:${ch}:${cx}:${cy},`;
+  }
+
+  const hold = `loop=loop=${N - 1}:size=1:start=0,setpts=N/(${fps}*TB)`;
+  let motion = s.motion;
+  let chain;
+
+  if (motion === 'sweep') {
+    const iar = iw / ih, bar = boxW / boxH;
+    if (!contain && Math.abs(iar - bar) / bar > 0.05) {
+      const ease = `(0.5-0.5*cos(PI*n/${N1}))`;
+      if (iar > bar) {
+        // wider than the frame: glide left -> right across the full width
+        let SH = even(boxH * SUPERSAMPLE), SW = even(iw * SH / ih);
+        if (SW > MAX_SWEEP_PIXELS) { SW = even(MAX_SWEEP_PIXELS); SH = even(ih * SW / iw); }
+        const cropW = even(SH * bar);
+        chain = `scale=${SW}:${SH}:flags=lanczos,format=yuv420p,${hold},crop=${cropW}:${SH}:x='(in_w-out_w)*${ease}':y=0,scale=${boxW}:${boxH}:flags=bicubic`;
+      } else {
+        // taller than the frame: glide top -> bottom
+        let SW = even(boxW * SUPERSAMPLE), SH = even(ih * SW / iw);
+        if (SH > MAX_SWEEP_PIXELS) { SH = even(MAX_SWEEP_PIXELS); SW = even(iw * SH / ih); }
+        const cropH = even(SW / bar);
+        chain = `scale=${SW}:${SH}:flags=lanczos,format=yuv420p,${hold},crop=${SW}:${cropH}:x=0:y='(in_h-out_h)*${ease}',scale=${boxW}:${boxH}:flags=bicubic`;
+      }
+    } else {
+      motion = 'in';
+    }
+  }
+
+  if (!chain && (motion === 'none' || !(s.zoom > 0))) {
+    chain = `${cropStr}scale=${boxW}:${boxH}:flags=lanczos,format=yuv420p,${hold}`;
+  }
+
+  if (!chain) {
+    const Z = s.zoom;
+    const E = `(0.5-0.5*cos(PI*on/${N1}))`; // eased 0 -> 1
+    const tx = `(iw-iw/zoom)`, ty = `(ih-ih/zoom)`;
+    let z, x = `${tx}*${fx}`, y = `${ty}*${fy}`;
+    switch (motion) {
+      case 'out': z = `1+${Z}*(1-${E})`; break;
+      case 'left': z = `${1 + Z}`; x = `${tx}*(1-${E})`; break;
+      case 'right': z = `${1 + Z}`; x = `${tx}*${E}`; break;
+      case 'up': z = `${1 + Z}`; y = `${ty}*(1-${E})`; break;
+      case 'down': z = `${1 + Z}`; y = `${ty}*${E}`; break;
+      default: z = `1+${Z}*${E}`; // in
+    }
+    const SW = even(boxW * SUPERSAMPLE), SH = even(boxH * SUPERSAMPLE);
+    chain = `${cropStr}scale=${SW}:${SH}:flags=lanczos,format=yuv420p,zoompan=z='${z}':x='${x}':y='${y}':d=${N}:s=${boxW}x${boxH}:fps=${fps}`;
+  }
+
+  const tail = `setsar=1,fps=${fps},format=yuv420p`;
+  if (!contain) {
+    parts.push(`${fgHead}${chain},${tail}[v${i}]`);
+    return;
+  }
+  parts.push(`${fgHead}${chain},${tail}[kf${i}]`);
+  // static blurred, darkened fill behind the moving letterboxed still
+  const bw = even(W / 4), bh = even(H / 4);
+  parts.push(`[ib${i}]scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh},gblur=sigma=10,scale=${W}:${H},eq=brightness=-0.10,format=yuv420p,${hold},${tail}[kb${i}]`);
+  parts.push(`[kb${i}][kf${i}]overlay=(W-w)/2:(H-h)/2:shortest=1,${tail}[v${i}]`);
 }
 
 function probeJson(args) {
@@ -110,16 +222,35 @@ function renderPlan(planPath, overrides = {}, log = console.log) {
         dur = avail;
       }
     }
-    let zoom = s.zoom != null ? Number(s.zoom) : globalZoom;
+    // stills: animated by default (smooth eased Ken Burns). "zoom": 0 or "motion": "none" = static.
+    let zoom = s.zoom != null ? Number(s.zoom) : (plan.zoom != null ? globalZoom : (isImg ? DEFAULT_STILL_ZOOM : 0));
     if (!(zoom >= 0)) zoom = 0;
+    let motion = String(s.motion || plan.motion || 'auto').toLowerCase();
+    if (!MOTIONS.has(motion)) throw new Error(`${label}: motion must be ${[...MOTIONS].join('|')} (got "${motion}")`);
+    let focus = [0.5, 0.5];
+    const fsrc = s.focus ?? plan.focus;
+    if (fsrc != null) {
+      if (!Array.isArray(fsrc) || fsrc.length !== 2 || !fsrc.every((v) => Number(v) >= 0 && Number(v) <= 1)) {
+        throw new Error(`${label}: focus must be [x, y] with values 0..1 (e.g. [0.5, 0.3] = upper middle)`);
+      }
+      focus = fsrc.map(Number);
+    }
     let fit = s.fit || plan.fit || 'auto';
     if (fit === 'auto') {
       const clipAspect = info.width / info.height;
       fit = Math.abs(clipAspect - outAspect) / outAspect > 0.10 ? 'contain' : 'cover';
     }
     if (fit !== 'cover' && fit !== 'contain') throw new Error(`${label}: fit must be auto|cover|contain (got "${fit}")`);
-    return { clip, start: +start.toFixed(3), dur: +dur.toFixed(3), fit, i, isImg, zoom, imgW: info.width, imgH: info.height, src: `${info.width}x${info.height}`, srcFps: info.duration };
+    return { clip, start: +start.toFixed(3), dur: +dur.toFixed(3), fit, i, isImg, zoom, motion, focus, imgW: info.width, imgH: info.height };
   });
+  // "auto" motion alternates zoom-in / zoom-out across consecutive stills (deterministic, never random)
+  let stillIdx = 0;
+  for (const s of segs) {
+    if (!s.isImg) continue;
+    if (s.motion === 'auto') s.motion = stillIdx % 2 === 0 ? 'in' : 'out';
+    if (s.zoom === 0) s.motion = 'none';
+    stillIdx++;
+  }
   const sumDur = segs.reduce((a, s) => a + s.dur, 0);
   const T = +(plan.duration != null ? Number(plan.duration) : sumDur).toFixed(3);
   if (!(T > 0.5)) throw new Error('total duration must be > 0.5s');
@@ -159,8 +290,8 @@ function renderPlan(planPath, overrides = {}, log = console.log) {
   // --- inputs ---
   const inputs = [];
   for (const s of segs) {
-    if (s.isImg) inputs.push('-loop', '1', '-framerate', String(fps), '-i', s.clip);
-    else inputs.push('-i', s.clip);
+    // stills are read ONCE (single frame); the image branch generates every output frame itself
+    inputs.push('-i', s.clip);
   }
   const audioIdx = segs.length;
   if (audio) inputs.push('-i', audio);
@@ -172,16 +303,10 @@ function renderPlan(planPath, overrides = {}, log = console.log) {
   const parts = [];
   const n = segs.length;
   segs.forEach((s, i) => {
+    if (s.isImg) { imageBranch(parts, s, i, W, H, fps); return; }
     // normalize EVERY branch: trim -> reset pts -> sar 1 -> target fps -> yuv420p
     parts.push(`[${i}:v]trim=start=${s.start}:duration=${s.dur},setpts=PTS-STARTPTS,setsar=1,fps=${fps},format=yuv420p[pre${i}]`);
-    let src = `pre${i}`;
-    if (s.isImg && s.zoom > 0) {
-      // gentle Ken Burns: slow centered zoom-in over the segment (still images only)
-      const zw = Math.max(2, Math.round(s.imgW / 2) * 2);
-      const zh = Math.max(2, Math.round(s.imgH / 2) * 2);
-      parts.push(`[${src}]zoompan=z='1+${s.zoom}*on/(${fps}*${s.dur})':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${zw}x${zh}:fps=${fps}[kb${i}]`);
-      src = `kb${i}`;
-    }
+    const src = `pre${i}`;
     if (s.fit === 'cover') {
       parts.push(`[${src}]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,format=yuv420p[v${i}]`);
     } else {
@@ -251,4 +376,4 @@ function renderPlan(planPath, overrides = {}, log = console.log) {
   };
 }
 
-module.exports = { renderPlan, RATIOS, probeDuration, probeVideo };
+module.exports = { renderPlan, RATIOS, IMAGE_EXTS, isImage, probeDuration, probeVideo };
