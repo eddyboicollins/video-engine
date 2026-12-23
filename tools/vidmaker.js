@@ -161,6 +161,32 @@ function cmdPexels(rest) {
 }
 
 // ---------------------------------------------------------------------------
+// playphrase search | get
+// ---------------------------------------------------------------------------
+function cmdPlayphrase(rest) {
+  const action = rest[0];
+  const a = rest.slice(1);
+  const cli = path.join(TOOLS, 'playphrase', 'playphrase.js');
+  if (action === 'search') {
+    run(process.execPath, [cli, 'search', ...a]);
+  } else if (action === 'get') {
+    const refs = [], opts = [];
+    const valueOpts = new Set(['--dir', '--slug', '--from', '--name', '--profile']);
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i];
+      if (valueOpts.has(x)) { opts.push(x, a[++i]); }
+      else if (x.startsWith('--')) { opts.push(x); }
+      else refs.push(...x.split(',').filter(Boolean));
+    }
+    if (refs.length === 0) fail('usage: vidmaker playphrase get <id|url> [<id>...] (--dir DIR | --slug PROJECT) [--from results.jsonl] [--overwrite] [--name label]');
+    run(process.execPath, [cli, 'get', ...refs, ...opts]);
+  } else {
+    fail('usage: vidmaker playphrase search -q "PHRASE" [-q "PHRASE" ...] [--limit 5] [--out f.jsonl] [--dir DIR | --slug PROJECT] [--pick 1,3]\n' +
+         '       vidmaker playphrase get <id|url> [<id>...] (--dir DIR | --slug PROJECT) [--from f.jsonl] [--overwrite] [--name label]');
+  }
+}
+
+// ---------------------------------------------------------------------------
 // tts (passthrough to snipsound-tts.js)
 // ---------------------------------------------------------------------------
 function cmdTts(rest) {
@@ -320,6 +346,8 @@ SOURCING
   npm run ingest -- <slug> <path> [<path>...]     copy the user's own videos/photos into assets/media
   npm run pexels:search -- -q "QUERY" [--limit 12] [--out f.jsonl]   (optional stock)
   npm run pexels:get -- ID [ID...] --dir DIR      (optional stock)
+  npm run playphrase:search -- -q "PHRASE" [--limit 5] [--out f.jsonl] [--slug s] [--pick 1,3]   movie/TV scenes saying a phrase (PlayPhrase)
+  npm run playphrase:get -- ID|URL [ID...] --dir DIR | --slug s   download phrase clips (+ ffprobe + USE line; playbook §5b)
 
 LOW-LEVEL (the flow commands call these for you)
   npm run check                                   verify node / ffmpeg / ffprobe / browser / yt-dlp
@@ -366,6 +394,7 @@ switch (cmd) {
   }
   case 'ingest': cmdIngest(rest); break;
   case 'pexels': cmdPexels(rest); break;
+  case 'playphrase': cmdPlayphrase(rest); break;
   case 'tts': cmdTts(rest); break;
   case 'voiceover': cmdVoiceover(rest); break;
   case 'scenes': cmdScenes(rest); break;

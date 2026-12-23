@@ -25,6 +25,8 @@
     "scenes": "node tools/vidmaker.js scenes",
     "pexels:search": "node tools/vidmaker.js pexels search",
     "pexels:get": "node tools/vidmaker.js pexels get",
+    "playphrase:search": "node tools/vidmaker.js playphrase search",
+    "playphrase:get": "node tools/vidmaker.js playphrase get",
     "captions:auto": "node tools/vidmaker.js captions auto",
     "captions:make": "node tools/vidmaker.js captions make",
     "captions:render": "node tools/vidmaker.js captions render",

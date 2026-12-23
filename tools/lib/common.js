@@ -51,7 +51,7 @@ const PROJECT_DEFAULTS = {
   topic: '',
   length: '',
   ratio: '9:16',
-  source: 'internet',       // internet | stock+internet | own | ai | mixed
+  source: 'internet',       // internet | stock+internet | own | ai | mixed | playphrase
   voice: 'af_sarah',
   speed: 1,
   gap: 0.7,

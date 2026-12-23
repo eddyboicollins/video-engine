@@ -1,0 +1,14 @@
+{
+  "name": "playphrase-scraper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency CLI for PlayPhrase.me movie/TV phrase clips: search phrases, download pre-cut clips with original synced dialogue",
+  "type": "module",
+  "main": "playphrase.js",
+  "scripts": {
+    "start": "node playphrase.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

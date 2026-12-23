@@ -59,7 +59,7 @@ function runNode(script, args) {
 function cmdInit(a) {
   const f = parseFlags(a, { topic: 'string', ratio: 'string', voice: 'string', accent: 'string', source: 'string', length: 'string', gap: 'number', speed: 'number', 'font-size': 'number', tail: 'number' });
   const slug = f._[0];
-  if (!slug) C.fail('usage: npm run init -- <slug> [--topic "..."] [--ratio 9:16|16:9] [--voice af_sarah] [--accent "R,G,B"] [--source internet|stock+internet|own|ai|mixed] [--length 60s]');
+  if (!slug) C.fail('usage: npm run init -- <slug> [--topic "..."] [--ratio 9:16|16:9] [--voice af_sarah] [--accent "R,G,B"] [--source internet|stock+internet|own|ai|mixed|playphrase] [--length 60s]');
   if (!/^[a-z0-9][a-z0-9-]*$/i.test(slug)) C.fail('slug must be letters, digits and dashes only (e.g. gta6-leak-story)');
   const p = C.paths(slug);
   for (const d of [p.media, p.audio, p.caps, p.shotsDir]) fs.mkdirSync(d, { recursive: true });

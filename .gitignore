@@ -11,3 +11,7 @@ projects/*
 *_frames/
 .DS_Store
 Thumbs.db
+
+# PlayPhrase headless browser profile + search cache (machine-local)
+tools/playphrase/.browser/
+tools/playphrase/.cache/

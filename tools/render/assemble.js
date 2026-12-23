@@ -241,7 +241,11 @@ function renderPlan(planPath, overrides = {}, log = console.log) {
       fit = Math.abs(clipAspect - outAspect) / outAspect > 0.10 ? 'contain' : 'cover';
     }
     if (fit !== 'cover' && fit !== 'contain') throw new Error(`${label}: fit must be auto|cover|contain (got "${fit}")`);
-    return { clip, start: +start.toFixed(3), dur: +dur.toFixed(3), fit, i, isImg, zoom, motion, focus, imgW: info.width, imgH: info.height };
+    // floor (not round) to milliseconds, minus 0.5ms, so trim=duration never includes the
+    // next frame (e.g. 41/30 = 1.36667s must become 1.366, not 1.367, or frame 41 slips in).
+    const startMs = Math.floor(start * 1000) / 1000;
+    const durMs = Math.max(0.001, Math.floor(dur * 1000 - 0.5) / 1000);
+    return { clip, start: startMs, dur: durMs, fit, i, isImg, zoom, motion, focus, imgW: info.width, imgH: info.height };
   });
   // "auto" motion alternates zoom-in / zoom-out across consecutive stills (deterministic, never random)
   let stillIdx = 0;
@@ -276,14 +280,17 @@ function renderPlan(planPath, overrides = {}, log = console.log) {
       items = JSON.parse(fs.readFileSync(jp, 'utf8'));
     }
     if (!Array.isArray(items) || items.length === 0) throw new Error('captions: empty list');
-    const dir = abs(c.dir || '.');
+    const defaultDir = abs(c.dir || '.');
     const y = c.y != null ? Number(c.y) : Math.round(H * 0.72);
     const x = c.x != null ? Number(c.x) : null; // null = centered
     caps = items.map((it, j) => {
-      const png = path.join(dir, `cap_${it.id ?? j}.png`);
+      // optional per-item overrides: file (png name), dir, x, y — lets one plan layer
+      // captions + title/step badges/graphics at different positions and sizes.
+      const dir = it.dir ? abs(it.dir) : defaultDir;
+      const png = path.join(dir, it.file || `cap_${it.id ?? j}.png`);
       if (!fs.existsSync(png)) throw new Error('caption PNG not found: ' + png + ' (run captions render first)');
       if (!(Number(it.end) > Number(it.start))) throw new Error(`caption ${it.id ?? j}: end must be > start`);
-      return { png, start: Number(it.start), end: Number(it.end), y, x };
+      return { png, start: Number(it.start), end: Number(it.end), y: it.y != null ? Number(it.y) : y, x: it.x != null ? Number(it.x) : x };
     });
   }
 
@@ -304,8 +311,11 @@ function renderPlan(planPath, overrides = {}, log = console.log) {
   const n = segs.length;
   segs.forEach((s, i) => {
     if (s.isImg) { imageBranch(parts, s, i, W, H, fps); return; }
-    // normalize EVERY branch: trim -> reset pts -> sar 1 -> target fps -> yuv420p
-    parts.push(`[${i}:v]trim=start=${s.start}:duration=${s.dur},setpts=PTS-STARTPTS,setsar=1,fps=${fps},format=yuv420p[pre${i}]`);
+    // normalize EVERY branch: trim -> reset pts -> sar 1 -> target fps -> exact frame count -> yuv420p.
+    // trim=end_frame matters: for non-fps sources (e.g. 23.976) the fps filter can emit one extra frame per
+    // clip, which would push every later cut (and the synced audio) out of step.
+    const nFrames = Math.max(1, Math.round(s.dur * fps));
+    parts.push(`[${i}:v]trim=start=${s.start}:duration=${s.dur},setpts=PTS-STARTPTS,setsar=1,fps=${fps},trim=end_frame=${nFrames},setpts=PTS-STARTPTS,format=yuv420p[pre${i}]`);
     const src = `pre${i}`;
     if (s.fit === 'cover') {
       parts.push(`[${src}]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,format=yuv420p[v${i}]`);
