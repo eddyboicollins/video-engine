@@ -51,19 +51,21 @@ function cmdCheck() {
     rows.push([name, good, ver]);
   }
   const browser = browserPaths.find((p) => fs.existsSync(p));
-  rows.push(['browser (TTS)', !!browser, browser || 'NOT FOUND (Edge/Chrome needed for headless TTS)']);
-  if (!browser) ok = false;
+  const kw = spawnSync(process.execPath, [path.join(TOOLS, 'tts', 'kokoro-tts.js'), 'where', '--json'], { encoding: 'utf8' });
+  let kInfo = null; try { kInfo = JSON.parse(kw.stdout); } catch {}
+  rows.push(['kokoro (local TTS)', !!kInfo, !kInfo ? 'kokoro-tts.js failed: ' + firstLine(kw.stderr || '') : kInfo.runtimeInstalled && kInfo.modelOnDisk ? `installed (${kInfo.dtype}) at ${kInfo.home}` : `installs on first tts use into ${kInfo.home} (npm + ~92 MB model)`]);
+  if (!kInfo) ok = false;
 
   const yt = spawnSync('yt-dlp', ['--version'], { encoding: 'utf8' });
   const ytOk = !yt.error && yt.status === 0;
   for (const [name, good, ver] of rows) console.log(`${good ? 'OK  ' : 'MISS'}  ${name.padEnd(22)} ${ver}`);
+  console.log(`${browser ? 'OK  ' : 'opt '}  ${'browser (PlayPhrase)'.padEnd(22)} ${browser || 'not found — only PlayPhrase needs Edge/Chrome'}`);
   console.log(`${ytOk ? 'OK  ' : 'opt '}  ${'yt-dlp (YouTube)'.padEnd(22)} ${ytOk ? firstLine(yt.stdout) : 'not installed — needed for yt:search/scan/get: winget install yt-dlp.yt-dlp --accept-package-agreements --accept-source-agreements (run in background)'}`);
   if (!ok) {
     console.log('\nMissing pieces — install hints:');
     console.log('  Node.js >= 22 : winget install OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements');
     console.log('  ffmpeg+ffprobe : winget install Gyan.FFmpeg --accept-package-agreements --accept-source-agreements');
-    console.log('  browser       : Edge is preinstalled on Windows 11; otherwise install Chrome.');
-    process.exit(1);
+      process.exit(1);
   }
   console.log('\nAll prerequisites present.');
 }
@@ -187,11 +189,11 @@ function cmdPlayphrase(rest) {
 }
 
 // ---------------------------------------------------------------------------
-// tts (passthrough to snipsound-tts.js)
+// tts (passthrough to kokoro-tts.js — local Kokoro-82M, installs itself on first use)
 // ---------------------------------------------------------------------------
 function cmdTts(rest) {
   if (rest[0] === 'batch' && rest[1] && !/\.json$/i.test(rest[1])) return project().cmdTtsBatch(rest.slice(1));
-  run(process.execPath, [path.join(TOOLS, 'tts', 'snipsound-tts.js'), ...rest]);
+  run(process.execPath, [path.join(TOOLS, 'tts', 'kokoro-tts.js'), ...rest]);
 }
 
 // ---------------------------------------------------------------------------

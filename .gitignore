@@ -1,5 +1,7 @@
 # heavy / machine-local
 tools/tts/.cache/
+# local Kokoro runtime + model (installed on first TTS use)
+tools/tts/.kokoro/
 node_modules/
 
 # per-video work (media, audio, renders) stays local

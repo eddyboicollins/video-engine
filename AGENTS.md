@@ -69,8 +69,8 @@ Show this table and ask **"Approve, or what should change?"** — iterate; no au
 ## 4. Voiceover — GATE 2
 
 `npm run tts:batch -- <slug>` voices all lines and stitches `voiceover_full.mp3` +
-`voiceover_timeline.json`, printing a table and TOTAL vs target (first use of a voice downloads
-~80 MB — say so). Too long → tighten the script, never speed up the voice. Reply with the audio path
+`voiceover_timeline.json`, printing a table and TOTAL vs target (local Kokoro TTS; the very first run
+installs kokoro-js + a ~92 MB model — say so). Too long → tighten the script, never speed up the voice. Reply with the audio path
 + table and ask **"Does the voice and pacing work, or should I change the voice / rewrite lines?"**
 Redo lines with `--only 4,7`; other voice with `--voice <id>` (and update project.json via `init`).
 
