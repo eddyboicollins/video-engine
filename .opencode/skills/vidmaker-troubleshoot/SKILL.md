@@ -53,7 +53,7 @@ the side panel once). Never solve CAPTCHAs.
 ## TTS (tts:batch)
 
 - `FAIL` lines → re-run only those: `npm run tts:batch -- <slug> --only 4,9`.
-- First run of a voice downloads ~80 MB (slow once). Never delete `tools\tts\.cache\`.
+- TTS is local Kokoro-82M (`tools\tts\kokoro-tts.js`, Node only). The first run installs kokoro-js + the ~92 MB model into `tools\tts\.kokoro\` (or `F:\ttsmodels\kokoro` when that drive is present, or `%VIDMAKER_KOKORO_HOME%`); later runs reuse it. Don't delete that folder. `node tools/tts/kokoro-tts.js where` shows install state.
 - `script has N lines but the voiceover has M segments` → re-run `tts:batch` after editing script.txt.
 
 ## Render (finish)

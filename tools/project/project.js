@@ -4,7 +4,7 @@
  *
  *   init        scaffold + project.json (intake answers live here, every other command reads them)
  *   status      what is done, what is next, the exact next command
- *   tts:batch   script.txt -> audio/segN.wav (one browser) -> voiceover_full.mp3 + timeline
+ *   tts:batch   script.txt -> audio/segN.wav (local Kokoro, model loaded once) -> voiceover_full.mp3 + timeline
  *   shots:init  script + timeline -> assets/shotlist.json (one shot per line, windows filled in)
  *   shots:check validate every shot, render a proof strip per shot, write review/storyboard.html
  *   shots:plan  shotlist.json -> plan.json (durations from the timeline, never hand-computed)
@@ -172,8 +172,8 @@ function cmdTtsBatch(a) {
   if (!jobs.length) C.fail('--only matched no script line');
   const jobsFile = path.join(p.audio, 'tts_jobs.json');
   C.writeJson(jobsFile, jobs);
-  console.log(`TTS: ${jobs.length} line(s), voice ${voice}, one browser session (first use of a voice downloads ~80 MB once)`);
-  const st = runNode(path.join(TOOLS, 'tts', 'snipsound-tts.js'), ['batch', jobsFile]);
+  console.log(`TTS: ${jobs.length} line(s), voice ${voice}, local Kokoro (first run installs kokoro-js + the ~92 MB model once)`);
+  const st = runNode(path.join(TOOLS, 'tts', 'kokoro-tts.js'), ['batch', jobsFile]);
   if (st !== 0) C.fail('TTS batch had failures (see FAIL lines above). Fix and re-run with --only <n,...>');
 
   const gap = f.gap != null ? f.gap : cfg.gap;

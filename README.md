@@ -49,6 +49,6 @@ tools/project/            init, status, tts batch, shot list, captions, finish, 
 tools/yt/ tools/img/      YouTube windows + transcript search, web image download
 tools/browser/            ready-made browser.evaluate snippets (Google Images)
 tools/render/assemble.js  plan.json -> ffmpeg (fit, letterbox, stills, captions, audio)
-tools/tts/                headless snipsound TTS + voiceover stitcher (.cache/ is local-only)
+tools/tts/                local Kokoro-82M TTS (kokoro-tts.js, self-installs into .kokoro/) + voiceover stitcher
 projects/<slug>/          per-video work (git-ignored); scripts/ = the agent's own code for that video
 ```

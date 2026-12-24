@@ -1,13 +1,13 @@
 {
-  "name": "snipsound-tts",
-  "version": "1.0.0",
+  "name": "kokoro-tts",
+  "version": "2.0.0",
   "private": true,
-  "description": "Programmatic TTS for snipsound.com — drives the real in-browser Kokoro/Piper/Phonon pipeline headlessly",
+  "description": "Local Kokoro-82M TTS from Node (kokoro-js, installed on first use) - replaces the snipsound headless-browser driver",
   "type": "module",
-  "main": "snipsound-tts.js",
+  "main": "kokoro-tts.js",
   "scripts": {
-    "voices": "node snipsound-tts.js voices",
-    "speak": "node snipsound-tts.js speak"
+    "voices": "node kokoro-tts.js voices",
+    "speak": "node kokoro-tts.js speak"
   },
   "engines": { "node": ">=22" }
 }
